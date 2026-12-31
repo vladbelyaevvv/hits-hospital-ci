@@ -1,0 +1,124 @@
+name: Hospital CI
+on:
+  push:
+    branches: ['**']
+    tags: ['v*.*.*']
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 1'
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
+
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      app: ${{ steps.filter.outputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: filter
+        env:
+          BASE: ${{ github.event.before || github.event.pull_request.base.sha }}
+        run: |
+          changed=true
+          if [[ "$GITHUB_REF_TYPE" != tag && -n "$BASE" ]] && git cat-file -e "$BASE" 2>/dev/null; then
+            if git diff --quiet "$BASE" HEAD -- app compose.yaml .github/workflows; then
+              changed=false
+            fi
+          fi
+          echo "app=$changed" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: [checks, changes]
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          docker build -t "hospital:$VERSION" app
+          docker save -o hospital.tar "hospital:$VERSION"
+          sha256sum hospital.tar > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hospital
+          path: |
+            hospital.tar
+            SHA256SUMS
+            compose.yaml
+          retention-days: 7
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && vars.DEPLOY_ENABLED != 'false' && (github.ref_name == 'master' || startsWith(github.ref, 'refs/heads/release/') || github.ref_type == 'tag')
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [dev, test, prod]
+    environment: ${{ matrix.target }}
+    env:
+      COMPOSE_PROJECT_NAME: hospital-${{ matrix.target }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: hospital
+      - run: |
+          sha256sum -c SHA256SUMS
+          docker load -i hospital.tar
+          docker compose up -d --no-build
+          curl -fsS --retry 10 --retry-connrefused http://localhost:8888/ | grep 'Redis lab'
+          curl -fsS -d 'name=Demo&address=A&beds_number=4&phone=123' http://localhost:8888/hospital | grep 'OK: ID'
+          echo "### ${{ matrix.target }} · `$VERSION` · HTTP + Redis OK" >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        run: docker compose down -v
+
+  release:
+    needs: deploy
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous=$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || true)
+          git log --pretty='format:- %s (%h)' "${previous:+$previous..}HEAD" > notes.md
+          gh release create "$VERSION" --verify-tag --title "Hospital $VERSION" --notes-file notes.md
+
+  notify:
+    needs: [checks, changes, build, deploy, release]
+    if: always() && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Markdown status via GitHub API and optional Discord webhook
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          RESULT: ${{ toJSON(needs) }}
+        run: |
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          status=$(jq -r 'to_entries[] | "- **\(.key)** — \(.value.result)"' <<< "$RESULT")
+          message=$(printf '### [Hospital #%s](%s) · `%s`\n%s' "$GITHUB_RUN_NUMBER" "$url" "$VERSION" "$status")
+          echo "$message" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -n "$WEBHOOK" ]]; then
+            jq -n --arg content "$message" '{content:$content}' | curl -fsS -H 'Content-Type: application/json' -d @- "$WEBHOOK"
+          fi
+          if [[ -n "${{ vars.STATUS_ISSUE }}" ]]; then
+            gh issue comment "${{ vars.STATUS_ISSUE }}" -R "$GITHUB_REPOSITORY" --body "$message"
+          fi
