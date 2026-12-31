@@ -7,6 +7,11 @@ services:
       retries: 15
       timeout: 2s
   web:
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8888/', timeout=2).close()"]
+      interval: 2s
+      timeout: 3s
+      retries: 12
     image: hospital:${VERSION:-local}
     build: ./app
     environment:
