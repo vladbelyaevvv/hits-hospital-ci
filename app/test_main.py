@@ -20,7 +20,7 @@ class HospitalTests(AsyncHTTPTestCase):
         self.assertIn(b"Redis lab", response.body)
 
     def test_empty_name(self):
-        data = urlencode(dict(name="", address="A", beds_number=4, phone="123"))
+        data = urlencode({"name": "", "address": "A", "beds_number": 4, "phone": "123"})
         response = self.fetch("/hospital", method="POST", body=data)
         self.assertEqual(response.code, 400)
         self.db.hset.assert_not_called()
@@ -28,7 +28,7 @@ class HospitalTests(AsyncHTTPTestCase):
     def test_create(self):
         self.db.get.return_value = b"1"
         self.db.hset.return_value = 1
-        data = urlencode(dict(name="Demo", address="A", beds_number=4, phone="123"))
+        data = urlencode({"name": "Demo", "address": "A", "beds_number": 4, "phone": "123"})
         response = self.fetch("/hospital", method="POST", body=data)
         self.assertEqual(response.code, 200)
         self.db.hset.assert_any_call("hospital:1", "name", "Demo")

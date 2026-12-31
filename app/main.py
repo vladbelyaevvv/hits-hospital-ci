@@ -1,14 +1,12 @@
-#!/usr/bin/env python3
-
 import logging
 import os
+
 import redis
 import tornado.ioloop
 import tornado.web
 
-
 PORT = 8888
-r = redis.StrictRedis(host=os.environ.get("REDIS_HOST", "localhost"), 
+r = redis.StrictRedis(host=os.environ.get("REDIS_HOST", "localhost"),
     port=int(os.environ.get("REDIS_PORT", "6379")), db=0)
 
 
@@ -187,7 +185,7 @@ class DiagnosisHandler(tornado.web.RequestHandler):
                 result = r.hgetall("diagnosis:" + str(i))
                 if result:
                     items.append(result)
-            
+
         except redis.exceptions.ConnectionError:
             self.set_status(400)
             self.write("Redis connection refused")
@@ -251,7 +249,7 @@ class DoctorPatientHandler(tornado.web.RequestHandler):
     def post(self):
         doctor_ID = self.get_argument('doctor_ID')
         patient_ID = self.get_argument('patient_ID')
-        
+
         if not doctor_ID or not patient_ID:
             self.set_status(400)
             self.write("ID required")
@@ -303,5 +301,5 @@ if __name__ == "__main__":
     app = make_app()
     app.listen(PORT)
     tornado.options.parse_command_line()
-    logging.info("Listening on " + str(PORT))
+    logging.getLogger(__name__).info("Listening on " + str(PORT))
     tornado.ioloop.IOLoop.current().start()
