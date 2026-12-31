@@ -1,0 +1,9 @@
+node_modules/
+.deps/
+__pycache__/
+.ruff_cache/
+build/
+.docusaurus/
+.env
+*.tar
+*.log

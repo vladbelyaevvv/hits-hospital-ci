@@ -6,7 +6,6 @@ import redis
 import tornado.ioloop
 import tornado.web
 
-from tornado.options import parse_command_line
 
 PORT = 8888
 r = redis.StrictRedis(host=os.environ.get("REDIS_HOST", "localhost"), 
@@ -46,7 +45,6 @@ class HospitalHandler(tornado.web.RequestHandler):
             self.write("Hospital name and address required")
             return
 
-        logging.debug(name + ' ' + address + ' ' + beds_number + ' ' + phone)
 
         try:
             ID = r.get("hospital:autoID").decode()
@@ -95,7 +93,6 @@ class DoctorHandler(tornado.web.RequestHandler):
             self.write("Surname and profession required")
             return
 
-        logging.debug(surname + ' ' + profession)
 
         try:
             ID = r.get("doctor:autoID").decode()
@@ -159,7 +156,6 @@ class PatientHandler(tornado.web.RequestHandler):
             self.write("Sex must be 'M' or 'F'")
             return
 
-        logging.debug(surname + ' ' + born_date + ' ' + sex + ' ' + mpn)
 
         try:
             ID = r.get("patient:autoID").decode()
@@ -208,7 +204,6 @@ class DiagnosisHandler(tornado.web.RequestHandler):
             self.write("Patiend ID and diagnosis type required")
             return
 
-        logging.debug(patient_ID + ' ' + diagnosis_type + ' ' + information)
 
         try:
             ID = r.get("diagnosis:autoID").decode()
@@ -262,7 +257,6 @@ class DoctorPatientHandler(tornado.web.RequestHandler):
             self.write("ID required")
             return
 
-        logging.debug(doctor_ID + ' ' + patient_ID)
 
         try:
             patient = r.hgetall("patient:" + patient_ID)
@@ -301,7 +295,7 @@ def make_app():
         (r"/patient", PatientHandler),
         (r"/diagnosis", DiagnosisHandler),
         (r"/doctor-patient", DoctorPatientHandler)
-    ], autoreload=True, debug=True, compiled_template_cache=False, serve_traceback=True)
+    ])
 
 
 if __name__ == "__main__":
