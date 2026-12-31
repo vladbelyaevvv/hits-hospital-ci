@@ -99,7 +99,11 @@ jobs:
         run: |
           previous=$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || true)
           git log --pretty='format:- %s (%h)' "${previous:+$previous..}HEAD" > notes.md
-          gh release create "$VERSION" --verify-tag --title "Hospital $VERSION" --notes-file notes.md
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release edit "$VERSION" --notes-file notes.md
+          else
+            gh release create "$VERSION" --verify-tag --title "Hospital $VERSION" --notes-file notes.md
+          fi
 
   notify:
     needs: [checks, changes, build, deploy, release]
