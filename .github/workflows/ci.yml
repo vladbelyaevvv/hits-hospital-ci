@@ -75,10 +75,12 @@ jobs:
       - run: |
           sha256sum -c SHA256SUMS
           docker load -i hospital.tar
-          docker compose up -d --no-build
+          docker compose up --wait --wait-timeout 60 --no-build
           curl -fsS --retry 10 --retry-connrefused http://localhost:8888/ | grep 'Redis lab'
           curl -fsS -d 'name=Demo&address=A&beds_number=4&phone=123' http://localhost:8888/hospital | grep 'OK: ID'
           echo "### ${{ matrix.target }} · `$VERSION` · HTTP + Redis OK" >> "$GITHUB_STEP_SUMMARY"
+      - if: failure()
+        run: docker compose logs
       - if: always()
         run: docker compose down -v
 
